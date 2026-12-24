@@ -1,50 +1,267 @@
 ---
-- hosts: masters
+- name: Prepare Debian nodes and install Kubernetes packages
+  hosts: all
   become: true
-  become_user: root
-  remote_user: user
   gather_facts: true
+  vars:
+    kubernetes_minor: "v1.38"
+    kubernetes_version: "1.38.0"
+    kubernetes_package_version: "1.38.0-1.1"
+    nexus_host: "10.10.10.20:8093"
+    kubernetes_repo_url: "http://{{ nexus_host }}/repository/k8s-{{ kubernetes_minor }}-proxy/"
   tasks:
-    - name: Install
-      become: true
-      ansible.builtin.shell: curl -sfL https://get.k3s.io | sh -s - server --cluster-init --tls-san=10.10.10.10 --tls-san=<global-ip>
-      ignore_errors: yes
-    
-    - name: Get k3s token
-      become: true
-      ansible.builtin.slurp:
-        src: /var/lib/rancher/k3s/server/node-token
-      register: k3s_token
-    
-    - name: Set k3s token fact
-      set_fact:
-        k3s_token: "{{ k3s_token['content'] | b64decode }}"
-    
-    - name: Make readable k3s config
-      become: true
-      ansible.builtin.shell: chmod o+r /etc/rancher/k3s/k3s.yaml
+    - name: Install prerequisites
+      ansible.builtin.apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - gpg
+          - containerd
+          - open-iscsi
+          - nfs-common
+        state: present
+        update_cache: true
 
-    - name: Make unreadable k3s config
-      become: true
-      ansible.builtin.shell: chmod o-r /etc/rancher/k3s/k3s.yaml
-      tags:
-        - unreadable
+    - name: Disable swap
+      ansible.builtin.shell: swapoff -a
+      changed_when: false
 
-    - name: Final greeting
-      pause:
-        seconds: 1
-        prompt: "Well done masters!"
+    - name: Remove swap entries from fstab
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^([^#].*\s+swap\s+.*)$'
+        replace: '# \1'
 
-- hosts: workers
-  become: true
-  become_user: root
-  remote_user: user
-  gather_facts: true
-  tasks:
-    - name: Install
-      become: true
+    - name: Disable zram swap services (Raspberry Pi)
       ansible.builtin.shell: |
-        export K3S_TOKEN={{ hostvars[groups['masters'][0]]['k3s_token'] }}
-        export K3S_URL=https://{{ hostvars[groups['masters'][0]]['ansible_host'] }}:6443
-        curl -sfL https://get.k3s.io | sh -
-      ignore_errors: yes
+        systemctl disable --now systemd-zram-setup@zram0.service 2>/dev/null || true
+        systemctl mask systemd-zram-setup@zram0.service 2>/dev/null || true
+        systemctl disable --now rpi-zram-writeback.timer 2>/dev/null || true
+        systemctl mask dev-zram0.swap 2>/dev/null || true
+      changed_when: false
+
+    - name: Load required kernel modules
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/k8s.conf
+        content: |
+          overlay
+          br_netfilter
+      notify: Load kernel modules
+
+    - name: Configure sysctl for Kubernetes networking
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/k8s.conf
+        content: |
+          net.bridge.bridge-nf-call-iptables  = 1
+          net.bridge.bridge-nf-call-ip6tables = 1
+          net.ipv4.ip_forward                 = 1
+      notify: Apply sysctl
+
+    - name: Check containerd config
+      ansible.builtin.stat:
+        path: /etc/containerd/config.toml
+      register: containerd_config
+
+    - name: Generate containerd config with SystemdCgroup
+      ansible.builtin.shell: |
+        set -e
+        mkdir -p /etc/containerd
+        containerd config default > /etc/containerd/config.toml
+        sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
+      when: not containerd_config.stat.exists
+      notify: Restart containerd
+
+    - name: Enable SystemdCgroup in existing containerd config
+      ansible.builtin.replace:
+        path: /etc/containerd/config.toml
+        regexp: 'SystemdCgroup = false'
+        replace: 'SystemdCgroup = true'
+      when: containerd_config.stat.exists
+      notify: Restart containerd
+
+    - name: Ensure containerd is enabled and running
+      ansible.builtin.systemd:
+        name: containerd
+        state: started
+        enabled: true
+        daemon_reload: true
+
+    - name: Ensure apt keyrings directory exists
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: '0755'
+
+    - name: Fetch Kubernetes apt signing key
+      ansible.builtin.shell: |
+        set -e
+        curl -fsSL "https://pkgs.k8s.io/core:/stable:/{{ kubernetes_minor }}/deb/Release.key" \
+          | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+      args:
+        creates: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+
+    - name: Configure Kubernetes apt repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/kubernetes.list
+        content: "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg trusted=yes] {{ kubernetes_repo_url }} /\n"
+      register: kubernetes_repo
+
+    - name: Update apt cache after repository change
+      ansible.builtin.apt:
+        update_cache: true
+      when: kubernetes_repo.changed
+
+    - name: Allow Kubernetes package versions to be installed
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: install
+      loop:
+        - kubeadm
+        - kubelet
+        - kubectl
+
+    - name: Install pinned Kubernetes packages
+      ansible.builtin.apt:
+        name:
+          - "kubeadm={{ kubernetes_package_version }}"
+          - "kubelet={{ kubernetes_package_version }}"
+          - "kubectl={{ kubernetes_package_version }}"
+        state: present
+        update_cache: true
+      notify: Restart kubelet
+
+    - name: Hold Kubernetes packages
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop:
+        - kubeadm
+        - kubelet
+        - kubectl
+
+    - name: Enable kubelet
+      ansible.builtin.systemd:
+        name: kubelet
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Load kernel modules
+      ansible.builtin.shell: modprobe overlay && modprobe br_netfilter
+      changed_when: false
+
+    - name: Apply sysctl
+      ansible.builtin.command: sysctl --system
+
+    - name: Restart containerd
+      ansible.builtin.systemd:
+        name: containerd
+        state: restarted
+
+    - name: Restart kubelet
+      ansible.builtin.systemd:
+        name: kubelet
+        state: restarted
+
+- name: Initialize control plane
+  hosts: masters
+  become: true
+  gather_facts: true
+  vars:
+    kubernetes_version: "1.38.0"
+    control_plane_endpoint: "10.10.10.70:6443"
+    service_cidr: "10.96.0.0/12"
+    cilium_version: "1.20.6"
+    gateway_api_version: "v1.6.1"
+  tasks:
+    - name: Check for existing control plane
+      ansible.builtin.stat:
+        path: /etc/kubernetes/admin.conf
+      register: admin_conf
+
+    - name: Run kubeadm init
+      ansible.builtin.command: >
+        kubeadm init
+        --kubernetes-version=v{{ kubernetes_version }}
+        --control-plane-endpoint={{ control_plane_endpoint }}
+        --apiserver-advertise-address={{ ansible_host }}
+        --service-cidr={{ service_cidr }}
+        --skip-phases=addon/kube-proxy
+      when: not admin_conf.stat.exists
+
+    - name: Create root kubeconfig directory
+      ansible.builtin.file:
+        path: /root/.kube
+        state: directory
+        mode: '0700'
+
+    - name: Install admin kubeconfig for root
+      ansible.builtin.copy:
+        src: /etc/kubernetes/admin.conf
+        dest: /root/.kube/config
+        remote_src: true
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Generate worker join command
+      ansible.builtin.command: kubeadm token create --print-join-command
+      register: join_command
+      changed_when: false
+
+    - name: Install Helm
+      ansible.builtin.shell: |
+        set -e
+        if command -v helm >/dev/null 2>&1; then exit 0; fi
+        case "$(uname -m)" in
+          x86_64) HARCH=amd64 ;;
+          aarch64) HARCH=arm64 ;;
+          *) echo "unsupported architecture" >&2; exit 1 ;;
+        esac
+        curl -fsSL "https://get.helm.sh/helm-v3.18.6-linux-${HARCH}.tar.gz" -o /tmp/helm.tgz
+        tar -xzf /tmp/helm.tgz -C /tmp
+        install -m 0755 "/tmp/linux-${HARCH}/helm" /usr/local/bin/helm
+        rm -rf /tmp/helm.tgz "/tmp/linux-${HARCH}"
+      args:
+        creates: /usr/local/bin/helm
+
+    - name: Install Cilium CNI
+      ansible.builtin.shell: |
+        set -e
+        helm repo add cilium https://helm.cilium.io/ >/dev/null 2>&1 || true
+        helm repo update cilium >/dev/null
+        helm upgrade --install cilium cilium/cilium \
+          --namespace kube-system \
+          --version {{ cilium_version }} \
+          --set bpf.masquerade=true \
+          --set hubble.relay.enabled=true \
+          --set hubble.ui.enabled=true \
+          --set kubeProxyReplacement=true \
+          --wait --timeout 10m
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+
+    - name: Install Gateway API CRDs
+      ansible.builtin.command: >
+        kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f
+        https://github.com/kubernetes-sigs/gateway-api/releases/download/{{ gateway_api_version }}/standard-install.yaml
+
+    - name: Fetch admin kubeconfig to control machine
+      ansible.builtin.fetch:
+        src: /etc/kubernetes/admin.conf
+        dest: "{{ playbook_dir }}/config.yaml"
+        flat: true
+
+- name: Join workers
+  hosts: workers
+  become: true
+  tasks:
+    - name: Check if node is already joined
+      ansible.builtin.stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: joined
+
+    - name: Join cluster
+      ansible.builtin.command: "{{ hostvars[groups['masters'][0]]['join_command']['stdout'] }}"
+      when: not joined.stat.exists

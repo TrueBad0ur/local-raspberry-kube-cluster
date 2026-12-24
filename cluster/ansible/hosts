@@ -1,10 +1,14 @@
 [masters]
-host1 ansible_host=10.10.10.252
+master ansible_host=10.10.10.70
 
 [workers]
-host2 ansible_host=10.10.10.250
-host3 ansible_host=10.10.10.248
-host4 ansible_host=10.10.10.247
+worker1 ansible_host=10.10.10.68
+worker2 ansible_host=10.10.10.67
+worker4 ansible_host=10.10.10.252
+worker5 ansible_host=10.10.10.65
+worker6 ansible_host=10.10.10.52
 
 [all:vars]
+ansible_user=user
 ansible_ssh_private_key_file=~/.ssh/id_rsa_private
+ansible_python_interpreter=/usr/bin/python3

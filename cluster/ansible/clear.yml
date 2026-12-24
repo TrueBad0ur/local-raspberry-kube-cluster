@@ -1,40 +1,36 @@
 ---
-- hosts: masters
+- name: Remove Kubernetes cluster from nodes
+  hosts: all
   become: true
-  become_user: root
-  remote_user: user
-  gather_facts: true
   tasks:
-    - name: Kill all
-      become: true
-      ansible.builtin.shell: k3s-killall.sh
-      ignore_errors: yes
+    - name: Reset kubeadm
+      ansible.builtin.command: kubeadm reset -f
+      failed_when: false
+      changed_when: true
 
-    - name: Delete k3s
-      become: true
-      ansible.builtin.shell: k3s-uninstall.sh
-      ignore_errors: yes
+    - name: Remove Kubernetes state directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/kubernetes
+        - /var/lib/kubelet
+        - /var/lib/etcd
+        - /etc/cni/net.d
+        - /var/lib/cni
+        - /root/.kube
+        - /home/user/.kube
 
-    - name: Final greeting
-      pause:
-        seconds: 1
-        prompt: "Well done masters!"
+    - name: Flush iptables
+      ansible.builtin.shell: |
+        iptables -F
+        iptables -t nat -F
+        iptables -t mangle -F
+        iptables -X
+        ipvsadm --clear 2>/dev/null || true
+      changed_when: false
 
-- hosts: workers
-  become: true
-  become_user: root
-  remote_user: user
-  gather_facts: true
-  tasks:
-    - name: Kill all
-      become: true
-      ansible.builtin.shell: k3s-killall.sh
-
-    - name: Delete k3s
-      become: true
-      ansible.builtin.shell: k3s-agent-uninstall.sh
-
-    - name: Final greeting
-      pause:
-        seconds: 1
-        prompt: "Well done workers!"
+    - name: Restart containerd
+      ansible.builtin.systemd:
+        name: containerd
+        state: restarted
