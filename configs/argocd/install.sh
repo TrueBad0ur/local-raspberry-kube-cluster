@@ -11,9 +11,10 @@ kubectl create secret generic argocd-oidc-secret -n argo-cd \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl label secret argocd-oidc-secret -n argo-cd app.kubernetes.io/part-of=argocd --overwrite
 
-helm upgrade -i --namespace argo-cd --version 10.4.0 argocd argo/argo-cd -f values.yml
+helm upgrade -i --namespace argo-cd --version 10.20.14 argocd argo/argo-cd -f values.yml
 
 kubectl apply -f argocd-httproute.yml
+kubectl apply -f configs/root-app.yaml
 
 # initial local admin login (fallback, in addition to "Log in via Keycloak"):
 # admin / $(kubectl -n argo-cd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d)

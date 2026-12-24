@@ -6,7 +6,7 @@
 
 image:
   repository: quay.io/keycloak/keycloak
-  tag: "26.6.4"
+  tag: "26.8.3"
 
 # The image's entrypoint takes no default action; give it a subcommand.
 # --import-realm imports ./data/import/*.json (rendered by the init container below)
@@ -45,7 +45,7 @@ extraVolumes: |
 # argocd-oidc-secret / grafana-oidc-secret) into the realm JSON on the PVC.
 extraInitContainers: |
   - name: render-realm
-    image: quay.io/keycloak/keycloak:26.6.4
+    image: quay.io/keycloak/keycloak:26.8.3
     imagePullPolicy: IfNotPresent
     env:
       - name: ARGOCD_CLIENT_SECRET

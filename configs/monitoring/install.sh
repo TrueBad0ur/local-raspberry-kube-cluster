@@ -9,7 +9,7 @@ kubectl create secret generic grafana-oidc-secret -n monitoring \
   --from-literal=GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET="<grafana client secret from Keycloak>" \
   --dry-run=client -o yaml | kubectl apply -f -
 
-helm upgrade -i --namespace monitoring --version 88.5.0 monitoring prometheus-community/kube-prometheus-stack -f kube-prometheus-stack/values.yml
+helm upgrade -i --namespace monitoring --version 96.9.5 monitoring prometheus-community/kube-prometheus-stack -f kube-prometheus-stack/values.yml
 
 kubectl apply -f kube-prometheus-stack/grafana-httproute.yml
 

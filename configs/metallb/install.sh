@@ -1,4 +1,8 @@
 #!/bin/bash
-kubectl apply -f https://raw.githubusercontent.com/metallb/metallb/v0.14.9/config/manifests/metallb-native.yaml
-kubectl wait -n metallb-system deployment/controller --for=condition=Available --timeout=90s
+# Standalone bootstrap; normally deployed by Argo CD (configs/argocd/configs/apps/metallb.yaml).
+set -e
+
+helm repo add metallb https://metallb.github.io/metallb
+helm repo update metallb
+helm upgrade -i --create-namespace --namespace metallb-system --version 0.16.2 metallb metallb/metallb
 kubectl apply -f metallb.yaml

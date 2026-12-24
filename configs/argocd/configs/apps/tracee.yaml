@@ -11,7 +11,7 @@ spec:
   sources:
     - repoURL: https://aquasecurity.github.io/helm-charts
       chart: tracee
-      targetRevision: 0.23.0
+      targetRevision: 0.24.1
       helm:
         releaseName: my-tracee
         valueFiles:

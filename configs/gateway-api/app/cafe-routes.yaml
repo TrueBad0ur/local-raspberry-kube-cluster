@@ -5,11 +5,11 @@ metadata:
   namespace: web
 spec:
   parentRefs:
-  - name: https
+  - name: http
     namespace: kgateway-system
-    sectionName: https
+    sectionName: http
   hostnames:
-  - "cafe.kubehomelab.space"
+  - "cafe.kube.truebad0ur.space"
   rules:
   - matches:
     - path:
@@ -29,11 +29,11 @@ metadata:
   namespace: web
 spec:
   parentRefs:
-  - name: https
+  - name: http
     namespace: kgateway-system
-    sectionName: https
+    sectionName: http
   hostnames:
-  - "cafe.kubehomelab.space"
+  - "cafe.kube.truebad0ur.space"
   rules:
   - matches:
     - path:

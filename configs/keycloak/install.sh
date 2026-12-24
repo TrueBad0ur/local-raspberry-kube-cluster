@@ -15,7 +15,7 @@ kubectl create secret generic keycloak-admin-credentials -n keycloak \
 #     --from-literal=ARGOCD_CLIENT_SECRET="$(kubectl get secret argocd-oidc-secret -n argo-cd -o jsonpath='{.data.oidc\.keycloak\.clientSecret}' | base64 -d)" \
 #     --from-literal=GRAFANA_CLIENT_SECRET="$(kubectl get secret grafana-oidc-secret -n monitoring -o jsonpath='{.data.GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET}' | base64 -d)"
 
-helm upgrade -i --namespace keycloak --version 7.2.3 keycloak codecentric/keycloakx -f values.yml
+helm upgrade -i --namespace keycloak --version 7.4.1 keycloak codecentric/keycloakx -f values.yml
 
 # these creds only work on first boot (fresh/empty DB) - once the master realm exists,
 # Keycloak ignores them; reset the "data" PVC to re-bootstrap.

@@ -4,6 +4,6 @@ done
 
 helm repo add longhorn https://charts.longhorn.io
 helm repo update
-helm upgrade -i --create-namespace --namespace longhorn-system --version 1.12.1 longhorn longhorn/longhorn -f values.yml
+helm upgrade -i --create-namespace --namespace longhorn-system --version 1.13.1 longhorn longhorn/longhorn -f values.yml
 
 kubectl apply -f storageclass-rwx.yml
