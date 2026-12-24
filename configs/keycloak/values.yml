@@ -9,8 +9,11 @@ image:
   tag: "26.6.4"
 
 # The image's entrypoint takes no default action; give it a subcommand.
+# --import-realm imports ./data/import/*.json (rendered by the init container below)
+# on first boot of an empty DB; existing realms are left untouched.
 args:
   - start
+  - --import-realm
 
 # dev-file (H2, file-backed) instead of dev-mem so data survives pod restarts, backed by a
 # Longhorn PVC below. Fine for a homelab SSO with a handful of users; swap for a real
@@ -31,6 +34,46 @@ volumeClaimTemplates: |
 extraVolumeMounts: |
   - name: data
     mountPath: /opt/keycloak/data
+
+# Realm template from configs/keycloak/realm-import-configmap.yml.
+extraVolumes: |
+  - name: realm-template
+    configMap:
+      name: keycloak-realm-template
+
+# Substitutes the OIDC client secrets (from "keycloak-realm-secrets", mirrored from
+# argocd-oidc-secret / grafana-oidc-secret) into the realm JSON on the PVC.
+extraInitContainers: |
+  - name: render-realm
+    image: quay.io/keycloak/keycloak:26.6.4
+    imagePullPolicy: IfNotPresent
+    env:
+      - name: ARGOCD_CLIENT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: keycloak-realm-secrets
+            key: ARGOCD_CLIENT_SECRET
+      - name: GRAFANA_CLIENT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: keycloak-realm-secrets
+            key: GRAFANA_CLIENT_SECRET
+    command: ["/bin/bash", "-c"]
+    args:
+      - |
+        set -eu
+        mkdir -p /opt/keycloak/data/import
+        while IFS= read -r line || [ -n "$line" ]; do
+          line="${line//__ARGOCD_CLIENT_SECRET__/$ARGOCD_CLIENT_SECRET}"
+          line="${line//__GRAFANA_CLIENT_SECRET__/$GRAFANA_CLIENT_SECRET}"
+          printf '%s\n' "$line"
+        done < /realm-template/homelab.json > /opt/keycloak/data/import/homelab.json
+    volumeMounts:
+      - name: data
+        mountPath: /opt/keycloak/data
+      - name: realm-template
+        mountPath: /realm-template
+        readOnly: true
 
 # TLS terminates at NPM; kgateway/Keycloak stay on plain HTTP internally.
 proxy:

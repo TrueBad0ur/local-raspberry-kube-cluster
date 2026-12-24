@@ -1,0 +1,88 @@
+# Realm imported on startup (kc.sh start --import-realm) when it does not exist yet.
+# Client secrets are placeholders substituted from the "keycloak-realm-secrets" Secret
+# by the render-realm init container (see values.yml); values match argocd-oidc-secret
+# and grafana-oidc-secret so both apps can log in through the "homelab" realm.
+# Users are not managed here (no passwords in git): create them in the Keycloak admin UI
+# and put them in the "admins" group - it grants the realm role "admin" (Grafana Admin)
+# and the "admins" group claim (Argo CD role:admin).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm-template
+data:
+  homelab.json: |
+    {
+      "realm": "homelab",
+      "enabled": true,
+      "displayName": "homelab",
+      "sslRequired": "external",
+      "registrationAllowed": false,
+      "loginWithEmailAllowed": true,
+      "duplicateEmailsAllowed": false,
+      "resetPasswordAllowed": false,
+      "editUsernameAllowed": false,
+      "bruteForceProtected": true,
+      "roles": {
+        "realm": [
+          {
+            "name": "admin",
+            "description": "Grafana Admin"
+          }
+        ]
+      },
+      "groups": [
+        {
+          "name": "admins",
+          "path": "/admins",
+          "realmRoles": [
+            "admin"
+          ]
+        }
+      ],
+      "clients": [
+        {
+          "clientId": "argocd",
+          "name": "Argo CD",
+          "enabled": true,
+          "protocol": "openid-connect",
+          "publicClient": false,
+          "secret": "__ARGOCD_CLIENT_SECRET__",
+          "standardFlowEnabled": true,
+          "implicitFlowEnabled": false,
+          "directAccessGrantsEnabled": false,
+          "serviceAccountsEnabled": false,
+          "fullScopeAllowed": true,
+          "redirectUris": [
+            "https://argocd.kube.truebad0ur.space/auth/callback"
+          ],
+          "webOrigins": [
+            "https://argocd.kube.truebad0ur.space"
+          ],
+          "attributes": {
+            "post.logout.redirect.uris": "https://argocd.kube.truebad0ur.space/*"
+          }
+        },
+        {
+          "clientId": "grafana",
+          "name": "Grafana",
+          "enabled": true,
+          "protocol": "openid-connect",
+          "publicClient": false,
+          "secret": "__GRAFANA_CLIENT_SECRET__",
+          "standardFlowEnabled": true,
+          "implicitFlowEnabled": false,
+          "directAccessGrantsEnabled": false,
+          "serviceAccountsEnabled": false,
+          "fullScopeAllowed": true,
+          "redirectUris": [
+            "https://grafana.kube.truebad0ur.space/login/generic_oauth"
+          ],
+          "webOrigins": [
+            "https://grafana.kube.truebad0ur.space"
+          ],
+          "attributes": {
+            "post.logout.redirect.uris": "https://grafana.kube.truebad0ur.space/*"
+          }
+        }
+      ]
+    }
