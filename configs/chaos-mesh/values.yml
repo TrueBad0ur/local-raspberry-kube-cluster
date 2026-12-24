@@ -1,0 +1,23 @@
+# Chart default cr.chaos-mesh.dev is a ghcr.io proxy and does not resolve in this
+# cluster; nodes pull through the local Nexus ghcr-proxy mirror instead.
+images:
+  registry: ghcr.io
+
+# Homelab defaults: one controller replica; all nodes use containerd (chart defaults
+# to docker.sock, which does not exist in this cluster).
+controllerManager:
+  replicaCount: 1
+
+chaosDaemon:
+  runtime: containerd
+  socketPath: /run/containerd/containerd.sock
+
+# UI is reachable via port-forward (no ingress configured yet):
+#   kubectl -n chaos-mesh port-forward svc/chaos-dashboard 2333:2333
+dashboard:
+  create: true
+  # Homelab: disable token login; dashboard uses its own service account.
+  securityMode: false
+  # Chart default is NodePort; keep the dashboard internal and access via port-forward.
+  service:
+    type: ClusterIP
