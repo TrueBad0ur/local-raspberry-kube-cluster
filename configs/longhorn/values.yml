@@ -149,7 +149,7 @@ defaultSettings:
   # -- Upgrade Checker that periodically checks for new Longhorn versions. When a new version is available, a notification appears on the Longhorn UI. This setting is enabled by default
   upgradeChecker: ~
   # -- Default number of replicas for volumes created using the Longhorn UI. For Kubernetes configuration, modify the `numberOfReplicas` field in the StorageClass. The default value is "3".
-  defaultReplicaCount: ~
+  defaultReplicaCount: 1
   # -- Default Longhorn StorageClass. "storageClassName" is assigned to PVs and PVCs that are created for an existing Longhorn volume. "storageClassName" can also be used as a label, so it is possible to use a Longhorn StorageClass to bind a workload to an existing PV without creating a Kubernetes StorageClass object. The default value is "longhorn-static".
   defaultLonghornStaticStorageClass: ~
   # -- Number of seconds that Longhorn waits before checking the backupstore for new backups. The default value is "300". When the value is "0", polling is disabled.
@@ -332,6 +332,17 @@ longhornDriver:
   ## and uncomment this example block
   #  label-key1: "label-value1"
   #  label-key2: "label-value2"
+
+longhornGlobalManager:
+  # -- Replica count for the global manager.
+  # One active leader is enough for this homelab; chart default is 3 (leader + 2 standbys).
+  replicas: 1
+  # -- PriorityClass for the global manager.
+  priorityClass: *defaultPriorityClassNameRef
+  # -- Toleration for global manager pods.
+  tolerations: []
+  # -- Node selector for global manager pods.
+  nodeSelector: {}
 
 longhornUI:
   # -- Replica count for Longhorn UI.
