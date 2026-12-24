@@ -10,12 +10,12 @@ spec:
   sources:
     - repoURL: cr.kgateway.dev/kgateway-dev/charts
       chart: kgateway-crds
-      targetRevision: v2.4.2
+      targetRevision: v2.4.9
       helm:
         releaseName: kgateway-crds
     - repoURL: cr.kgateway.dev/kgateway-dev/charts
       chart: kgateway
-      targetRevision: v2.4.2
+      targetRevision: v2.4.9
       helm:
         releaseName: kgateway
         valueFiles:

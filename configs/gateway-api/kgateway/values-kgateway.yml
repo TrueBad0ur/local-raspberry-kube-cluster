@@ -20,7 +20,7 @@ fullnameOverride: ""
 image:
   pullPolicy: IfNotPresent
   registry: ghcr.io/kgateway-dev
-  tag: v2.4.2
+  tag: v2.4.9
 imagePullSecrets: []
 inferenceExtension:
   autoProvision: false
