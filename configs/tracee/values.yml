@@ -78,7 +78,7 @@ extraWebhookTemplates: []
 # changed directly via CLI command using --set-file configFile=myconfig.yaml
 # Tracee 0.24.x expects server.* keys; chart 0.24.1 still renders legacy
 # healthz/listen-addr keys (aquasecurity/tracee#5387), so override the config.
-configFile:
+configFile: |
   server:
     http-address: "0.0.0.0:3366"
     metrics: true
