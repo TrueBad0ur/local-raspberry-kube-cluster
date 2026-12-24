@@ -8,8 +8,32 @@
     kubernetes_version: "1.38.0"
     kubernetes_package_version: "1.38.0-1.1"
     nexus_host: "10.10.10.20:8093"
+    nexus_repo_base: "http://{{ nexus_host }}/repository"
+    nexus_docker_host: "nexus.lan"
     kubernetes_repo_url: "http://{{ nexus_host }}/repository/k8s-{{ kubernetes_minor }}-proxy/"
   tasks:
+    - name: Remove default Debian deb822 sources
+      ansible.builtin.file:
+        path: /etc/apt/sources.list.d/debian.sources
+        state: absent
+
+    - name: Configure Debian APT sources through Nexus
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list
+        content: |
+          deb [trusted=yes] {{ nexus_repo_base }}/debian-trixie-main trixie main
+          deb [trusted=yes] {{ nexus_repo_base }}/debian-trixie-security trixie-security main
+          deb [trusted=yes] {{ nexus_repo_base }}/debian-trixie-updates trixie-updates main
+      register: debian_apt_sources
+
+    - name: Configure Raspberry Pi APT sources through Nexus
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/raspi.list
+        content: |
+          deb [trusted=yes] {{ nexus_repo_base }}/raspi-trixie-proxy trixie main
+      when: ansible_architecture == 'aarch64'
+      register: raspi_apt_sources
+
     - name: Install prerequisites
       ansible.builtin.apt:
         name:
@@ -86,6 +110,43 @@
         state: started
         enabled: true
         daemon_reload: true
+
+    - name: Create containerd registry mirror directories
+      ansible.builtin.file:
+        path: "/etc/containerd/certs.d/{{ item.key }}"
+        state: directory
+        mode: '0755'
+      loop:
+        - { key: "docker.io", server: "https://registry-1.docker.io", port: "8095" }
+        - { key: "ghcr.io", server: "https://ghcr.io", port: "8096" }
+        - { key: "quay.io", server: "https://quay.io", port: "8097" }
+        - { key: "registry.k8s.io", server: "https://registry.k8s.io", port: "8098" }
+        - { key: "nexus.lan:8099", server: "http://{{ nexus_docker_host }}:8099", port: "8099" }
+
+    - name: Configure containerd registry mirrors through Nexus
+      ansible.builtin.copy:
+        dest: "/etc/containerd/certs.d/{{ item.key }}/hosts.toml"
+        content: |
+          server = "{{ item.server }}"
+          [host."http://{{ nexus_docker_host }}:{{ item.port }}"]
+            capabilities = ["pull", "resolve"]
+        mode: '0644'
+      loop:
+        - { key: "docker.io", server: "https://registry-1.docker.io", port: "8095" }
+        - { key: "ghcr.io", server: "https://ghcr.io", port: "8096" }
+        - { key: "quay.io", server: "https://quay.io", port: "8097" }
+        - { key: "registry.k8s.io", server: "https://registry.k8s.io", port: "8098" }
+      notify: Restart containerd
+
+    - name: Configure Nexus docker-hosted endpoint for pushes
+      ansible.builtin.copy:
+        dest: /etc/containerd/certs.d/nexus.lan:8099/hosts.toml
+        content: |
+          [host."http://{{ nexus_docker_host }}:8099"]
+            capabilities = ["pull", "resolve", "push"]
+            skip_verify = true
+        mode: '0644'
+      notify: Restart containerd
 
     - name: Ensure apt keyrings directory exists
       ansible.builtin.file:
