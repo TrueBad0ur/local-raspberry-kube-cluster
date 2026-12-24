@@ -19,6 +19,11 @@ spec:
       ref: values
     - repoURL: https://github.com/TrueBad0ur/local-raspberry-kube-cluster.git
       targetRevision: main
+      path: configs/longhorn/crds
+      directory:
+        include: "*.yaml"
+    - repoURL: https://github.com/TrueBad0ur/local-raspberry-kube-cluster.git
+      targetRevision: main
       path: configs/longhorn
       directory:
         include: "storageclass-rwx.yml"

@@ -2205,9 +2205,9 @@ prometheus-node-exporter:
     ##
     jobLabel: node-exporter
   releaseLabel: true
-  extraArgs:
-    - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
-    - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs)$
+  # Chart 96 defaults already pass mount-points-exclude and fs-types-exclude;
+  # setting them here again makes node-exporter exit with "flag cannot be repeated".
+  extraArgs: []
   service:
     portName: http-metrics
     ipDualStack:

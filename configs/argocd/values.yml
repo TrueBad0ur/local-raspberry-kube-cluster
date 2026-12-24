@@ -1287,7 +1287,7 @@ redis:
   ## Redis image
   image:
     # -- Redis repository
-    repository: ecr-public.aws.com/docker/library/redis
+    repository: docker.io/library/redis
     # -- Redis tag
     tag: 8.6.4-alpine
     # -- Redis image pull policy
@@ -1573,7 +1573,7 @@ redis-ha:
   ## Redis image
   image:
     # -- Redis repository
-    repository: ecr-public.aws.com/docker/library/redis
+    repository: docker.io/library/redis
     # -- Redis tag
     tag: 8.6.4-alpine
   ## Prometheus redis-exporter sidecar
