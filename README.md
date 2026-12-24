@@ -121,6 +121,86 @@ A pair of moments:
 
 # Updates
 
+## OS packages (all nodes)
+
+```bash
+sudo apt update
+sudo apt list --upgradable
+sudo apt -y full-upgrade
+sudo apt -y autoremove
+[ -f /var/run/reboot-required ] && sudo reboot
+```
+
+Do nodes one at a time and wait until `kubectl get nodes` shows `Ready` before the next one -
+Longhorn volumes mostly have a single replica, so rebooting two nodes at once loses volume access.
+Reboot `master` separately.
+
+### Raspberry Pi: kernel upgrade breaks Tracee (BTF)
+
+The Raspberry Pi kernel package (`6.18.65+rpt-rpi-2712` etc.) is built without
+`CONFIG_DEBUG_INFO_BTF`, so there is no `/sys/kernel/btf/vmlinux` and Tracee fails:
+`libbpf: kernel BTF is missing at '/sys/kernel/btf/vmlinux'` -> CrashLoopBackOff.
+`apt full-upgrade` also overwrites the custom BTF kernel in `/boot/firmware/kernel_2712.img`.
+
+On `worker4-6` the custom BTF kernel build tree stays in `~/linux` (`Image.gz`, `vmlinux`,
+modules in `/lib/modules/6.12.77-v8-16k+`). After a kernel package upgrade either rebuild the
+custom kernel for the new source (`CONFIG_DEBUG_INFO_BTF=y`, `CONFIG_UPROBE_EVENTS=y`, see
+"Kernel recompilation" above), or restore the existing BTF image:
+
+```bash
+# save stock kernel first (e.g. to /root/kernel-<version>.img), then:
+sudo cp ~/linux/arch/arm64/boot/Image.gz /boot/firmware/kernel_2712.img
+sudo cp /boot/initrd.img-<matching-stock-version> /boot/firmware/initramfs_2712
+sudo reboot
+uname -r && ls /sys/kernel/btf/vmlinux
+```
+
+Restart the Tracee pod on the node if it is still unready after reboot:
+`kubectl -n tracee delete pod <my-tracee-pod>`.
+
+## Kubernetes (kubeadm via Nexus APT proxy)
+
+Nodes install kubeadm/kubelet/kubectl from Nexus APT proxies
+(`http://10.10.10.20:8093/repository/k8s-v1.<MINOR>-proxy/`, remote
+`https://pkgs.k8s.io/core:/stable:/v1.<MINOR>/deb`). For a new minor create the proxy repository
+in Nexus first (APT proxy, `distribution: bookworm`, `flat: true`, same settings as existing).
+
+Current versions in Nexus: `1.36.8`, `1.37.4`, `1.38.0`.
+
+### Control plane (`master`)
+
+`kubeadm` cannot skip minor versions - upgrade one minor at a time, then kubelet/kubectl:
+
+```bash
+# repeat for 1.36.8, 1.37.4, 1.38.0 (repo name/versions per step)
+sudo sed -i 's#k8s-v1\.[0-9]*-proxy#k8s-v1.36-proxy#' /etc/apt/sources.list.d/kubernetes.list
+sudo apt-get update
+sudo apt-get install -y --allow-change-held-packages kubeadm=1.36.8-1.1
+sudo kubeadm upgrade plan
+sudo kubeadm upgrade apply v1.36.8
+sudo apt-get install -y --allow-change-held-packages kubelet=1.36.8-1.1 kubectl=1.36.8-1.1
+sudo systemctl daemon-reload && sudo systemctl restart kubelet
+```
+
+Next steps use `k8s-v1.37-proxy` / `1.37.4-1.1` / `v1.37.4`, then
+`k8s-v1.38-proxy` / `1.38.0-1.1` / `v1.38.0`.
+
+### Workers
+
+After the control plane is on the target version, workers may jump up to 3 minors in one step
+(e.g. `1.35.x` -> `1.38.0`; kubeadm 1.38 accepts kubelet >= 1.35.0). Do one worker at a time:
+
+```bash
+sudo sed -i 's#k8s-v1\.[0-9]*-proxy#k8s-v1.38-proxy#' /etc/apt/sources.list.d/kubernetes.list
+sudo apt-get update
+sudo apt-mark unhold kubeadm kubelet kubectl 2>/dev/null || true
+sudo apt-get install -y --allow-change-held-packages kubeadm=1.38.0-1.1 kubelet=1.38.0-1.1 kubectl=1.38.0-1.1
+sudo kubeadm upgrade node
+sudo systemctl daemon-reload && sudo systemctl restart kubelet
+```
+
+Check afterwards: `kubectl get nodes`, `kubectl get pods -A | grep -vE 'Running|Completed'`.
+
 ## Full prepare raspberry as k8s node, updated version
 
 ### 1. build_kernel_btf.sh - run on each Pi
