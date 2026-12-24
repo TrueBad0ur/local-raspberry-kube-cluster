@@ -1,6 +1,10 @@
 affinity: {}
 controller:
-  extraEnv: {}
+  extraEnv:
+    # Only Gateway API standard CRDs are installed (no experimental XListenerSet /
+    # TCPRoute v1alpha2). With the default true the controller blocks startup in
+    # "waiting for sync" on those missing resources and Envoy gets no xDS config.
+    KGW_ENABLE_EXPERIMENTAL_GATEWAY_API_FEATURES: "false"
   image:
     pullPolicy: ""
     registry: ""
