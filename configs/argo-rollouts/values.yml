@@ -1,0 +1,16 @@
+# CRDs and cluster-wide controller are managed by the chart.
+installCRDs: true
+
+# Homelab runs a single controller replica; expose Prometheus metrics for analysis.
+controller:
+  replicas: 1
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+
+# UI is reachable via port-forward (no ingress configured yet):
+#   kubectl -n argo-rollouts port-forward svc/argo-rollouts-dashboard 3100:3100
+dashboard:
+  enabled: true
+  readonly: false
